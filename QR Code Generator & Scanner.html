@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QR Code Generator & Scanner</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(to right, #667eea, #764ba2);
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      color: #333;
+    }
+
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 20px;
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+    }
+
+    h2, h3 {
+      margin-bottom: 15px;
+      color: #444;
+    }
+
+    input[type="text"], input[type="file"] {
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+
+    button {
+      background-color: #667eea;
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      margin: 5px 0;
+      border-radius: 8px;
+      width: 100%;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background-color: #556cd6;
+    }
+
+    #qrcode canvas {
+      margin-top: 15px;
+      max-width: 100%;
+    }
+
+    .history {
+      text-align: left;
+      margin-top: 20px;
+      max-height: 150px;
+      overflow-y: auto;
+      border-top: 1px solid #eee;
+      padding-top: 10px;
+    }
+
+    .history p {
+      margin: 5px 0;
+      font-size: 14px;
+      word-break: break-all;
+    }
+
+    .copy-btn {
+      background: #4caf50;
+      margin-top: 10px;
+    }
+
+    a {
+      color: #667eea;
+      word-break: break-word;
+    }
+
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h2>QR Code Converter</h2>
+
+    <!-- Link to QR Code -->
+    <input type="text" id="text" placeholder="Enter text or URL" />
+    <button onclick="generateQRCode()">Generate QR Code</button>
+    <div id="qrcode"></div>
+    <button onclick="downloadQRCode()">Download QR Code</button>
+
+    <hr/>
+
+    <!-- QR Code to Link -->
+    <h3>Scan QR Code from Image</h3>
+    <input type="file" id="fileInput" accept="image/*">
+    <button onclick="scanQRCode()">Scan QR Code</button>
+    <p id="scanResult"></p>
+    <button class="copy-btn" onclick="copyScanResult()">Copy to Clipboard</button>
+
+    <!-- History -->
+    <div class="history">
+      <h3>History</h3>
+      <button onclick="clearHistory()">clearHistory</button>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr/dist/jsQR.js"></script>
+
+  <script>
+    const historyList = document.getElementById('historyList');
+
+    function updateHistory(entry) {
+      let history = JSON.parse(localStorage.getItem('qrHistory')) || [];
+      history.unshift(entry);
+      localStorage.setItem('qrHistory', JSON.stringify(history.slice(0, 10))); // Keep latest 10
+      displayHistory();
+    }
+
+    function displayHistory() {
+      let history = JSON.parse(localStorage.getItem('qrHistory')) || [];
+      historyList.innerHTML = history.map(item => `<p><a href="${item}" target="_blank">${item}</a></p>`).join('');
+    }
+
+    function clearHistory(){
+      if(confirm("Are you sure you want to claer history?")){
+        localStorage.removeItem('qrHistory');
+            displayHistory();
+      }
+      
+    }
+
+    function generateQRCode() {
+      const text = document.getElementById('text').value;
+      if (!text) {
+        alert("Please enter text or URL");
+        return;
+      }
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.innerHTML = '';
+      QRCode.toCanvas(text, { errorCorrectionLevel: 'H' }, function (err, canvas) {
+        if (err) console.error(err);
+        qrContainer.appendChild(canvas);
+      });
+      updateHistory(text);
+    }
+
+    function downloadQRCode() {
+      const canvas = document.querySelector('#qrcode canvas');
+      if (!canvas) {
+        alert("Generate a QR code first!");
+        return;
+      }
+      const link = document.createElement('a');
+      link.download = 'qr-code.png';
+      link.href = canvas.toDataURL();
+      link.click();
+    }
+
+    function scanQRCode() {
+      const fileInput = document.getElementById('fileInput');
+      const scanResult = document.getElementById('scanResult');
+
+      if (!fileInput.files.length) {
+        alert("Please select an image file first.");
+        return;
+      }
+
+      const file = fileInput.files[0];
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          context.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, canvas.width, canvas.height);
+          if (code) {
+            scanResult.innerHTML = `<strong>Result:</strong> <a href="${code.data}" target="_blank">${code.data}</a>`;
+            updateHistory(code.data);
+          } else {
+            scanResult.textContent = "No QR code found in the image.";
+          }
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function copyScanResult() {
+      const resultText = document.getElementById('scanResult').innerText.replace("Result:", "").trim();
+      if (!resultText) {
+        alert("No scan result to copy.");
+        return;
+      }
+      navigator.clipboard.writeText(resultText).then(() => {
+        alert("Copied to clipboard!");
+      });
+    }
+
+    // On load
+    displayHistory();
+  </script>
+
+</body>
+</html>
